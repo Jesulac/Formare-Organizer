@@ -2,8 +2,7 @@ const GATEWAY_URL = 'https://api.kilo.ai/api/gateway/chat/completions';
 const MODEL = 'reflection/beam-contributor';
 const MAX_CONTEXT_CHARS = 120000;
 const MAX_REPLY_TOKENS = 2600;
-const ATTEMPT_TIMEOUT_MS = 16000;
-const MAX_ATTEMPTS = 3;
+const ATTEMPT_TIMEOUTS_MS = [12000, 20000, 20000];
 
 const SYSTEM_PROMPT = `Eres el Asistente IA oficial de Formare 3D, una empresa de impresión 3D gestionada con la aplicación "Formare 3D — Control de Producción y Ventas".
 
@@ -49,7 +48,7 @@ FORMATO DE RESPUESTA (MARKDOWN REAL — OBLIGATORIO)
 - Listas con "- " para observaciones y recomendaciones.
 - **Negrita** solo para una cifra o concepto clave dentro de una frase; nunca como título ni dentro de celdas.
 - Máximo un emoji por sección y solo si aporta (⚠️ alerta, ✅ correcto).
-- Sé conciso y directo. Para "últimas operaciones", muestra como máximo las 10 más recientes y añade el total.
+- Sé conciso y directo. En listas de operaciones muestra 5 filas (Fecha | Tipo | Producto | Importe | Estado) y añade el total; amplía solo si el usuario pide un número o un rango concreto. Evita columnas que no aporten a la pregunta.
 
 CONTROL DE CALIDAD ANTES DE RESPONDER
 - Comprueba que las cifras que escribes existen en el contexto.
@@ -199,7 +198,7 @@ export async function processAiChatRequest(payload: {
   const controller = new AbortController();
   const timer = setTimeout(
     () => controller.abort(),
-    ATTEMPT_TIMEOUT_MS * MAX_ATTEMPTS
+    ATTEMPT_TIMEOUTS_MS.reduce((sum, value) => sum + value, 0)
   );
 
   try {
@@ -207,13 +206,13 @@ export async function processAiChatRequest(payload: {
     let reasoningOnly = '';
     let timedOut = false;
 
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+    for (let attempt = 0; attempt < ATTEMPT_TIMEOUTS_MS.length; attempt += 1) {
       if (controller.signal.aborted) break;
 
       const attemptController = new AbortController();
       const attemptTimer = setTimeout(
         () => attemptController.abort(),
-        ATTEMPT_TIMEOUT_MS
+        ATTEMPT_TIMEOUTS_MS[attempt]
       );
       const onOuterAbort = () => attemptController.abort();
       controller.signal.addEventListener('abort', onOuterAbort);
@@ -232,7 +231,7 @@ export async function processAiChatRequest(payload: {
           const error = new Error(
             `El gateway de IA devolvió ${response.status}. ${detail.slice(0, 300)}`.trim()
           );
-          if (retryable && attempt < MAX_ATTEMPTS - 1) {
+          if (retryable && attempt < ATTEMPT_TIMEOUTS_MS.length - 1) {
             lastError = error;
             continue;
           }
@@ -274,7 +273,7 @@ export async function processAiChatRequest(payload: {
           // answers in a few seconds.
           continue;
         }
-        if (err instanceof TypeError && attempt < MAX_ATTEMPTS - 1) {
+        if (err instanceof TypeError && attempt < ATTEMPT_TIMEOUTS_MS.length - 1) {
           lastError = err as Error;
           continue;
         }
