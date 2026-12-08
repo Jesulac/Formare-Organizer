@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { processVoiceOperationRequest } from './src/server/voiceAiService';
+import { processAiChatRequest } from './src/server/aiChatService';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -347,6 +348,22 @@ async function startServer() {
         error:
           err?.message ||
           'No se pudo procesar el texto con Inteligencia Artificial en este momento.',
+      });
+    }
+  });
+
+  // API: AI assistant chat with full app context
+  app.post('/api/ai/chat', async (req, res) => {
+    try {
+      const { messages, context } = req.body || {};
+      const result = await processAiChatRequest({ messages, context });
+      return res.json({ ok: true, ...result });
+    } catch (err: any) {
+      console.error('Error in /api/ai/chat:', err);
+      return res.status(500).json({
+        error:
+          err?.message ||
+          'No se pudo hablar con el asistente de IA en este momento.',
       });
     }
   });

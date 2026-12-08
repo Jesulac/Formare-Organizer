@@ -1,5 +1,5 @@
 import React from 'react';
-import { Menu, Calculator, Camera, FileText, Plus, LayoutGrid, Table } from 'lucide-react';
+import { Menu, Calculator, FileText, Plus, LayoutGrid, Table } from 'lucide-react';
 import { SlidingSegmentedControl } from './SlidingSegmentedControl';
 import { ThemeSelector, StyleSelector } from './ThemeSelector';
 import { ThemeId, VisualStyleId } from '../utils/themes';
@@ -12,7 +12,7 @@ export type ActiveSection =
   | 'filamentos'
   | 'qr'
   | 'calculadora'
-  | 'camara';
+  | 'ia';
 
 interface HeaderProps {
   activeSection: ActiveSection;
@@ -63,10 +63,10 @@ const SECTION_META: Record<
     shortTitle: 'Calculadora',
     subtitle: 'Cálculo de costes por gramos de filamento, tornillería y multiplicadores',
   },
-  camara: {
-    title: 'Cámara de la Impresora 3D',
-    shortTitle: 'Cámara 3D',
-    subtitle: 'Control y transmisión en directo a través de OctoEverywhere',
+  ia: {
+    title: 'Asistente IA de Formare 3D',
+    shortTitle: 'Asistente IA',
+    subtitle: 'Habla con una IA que conoce todos los datos de tu negocio',
   },
 };
 
@@ -164,18 +164,6 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="hidden xl:inline">Calcular precio</span>
           </button>
         )}
-
-        {/* Quick Camera Link (OctoEverywhere) */}
-        <a
-          href="https://formare3d.octoeverywhere.com/network-device-manager/network/control"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium liquid-btn-pastel-glass cursor-pointer whitespace-nowrap"
-          title="Ver cámara de la impresora (OctoEverywhere)"
-        >
-          <Camera className="w-3.5 h-3.5 text-theme-light shrink-0 animate-liquid-float-slow" />
-          <span className="hidden md:inline">Ver cámara</span>
-        </a>
 
         {/* Monthly PDF Report */}
         {onExportMonthlyPDF && (

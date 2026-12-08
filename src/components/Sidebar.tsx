@@ -19,8 +19,7 @@ import {
   ChevronDown,
   X,
   AlertTriangle,
-  Camera,
-  ExternalLink,
+  Sparkles,
 } from 'lucide-react';
 import { ActiveSection } from './Header';
 import { formatEuro } from '../utils/calculations';
@@ -98,7 +97,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badge?: string;
       badgeTone?: 'neutral' | 'sky' | 'rose' | 'amber' | 'emerald';
       alertDot?: boolean;
-      externalUrl?: string;
     }[];
   }[] = [
     {
@@ -162,11 +160,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           icon: Calculator,
         },
         {
-          id: 'camara',
-          label: 'Ver cámara de la impresora',
-          description: 'Cámara en directo OctoEverywhere',
-          icon: Camera,
-          externalUrl: 'https://formare3d.octoeverywhere.com/network-device-manager/network/control',
+          id: 'ia',
+          label: 'Asistente IA',
+          description: 'Habla con tus datos en tiempo real',
+          icon: Sparkles,
         },
       ],
     },
@@ -323,11 +320,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </div>
 
                       {!collapsed && (
-                        item.externalUrl ? (
-                          <span className="text-zinc-500 group-hover:text-theme-light transition-colors shrink-0">
-                            <ExternalLink className="w-4 h-4" />
-                          </span>
-                        ) : item.badge ? (
+                        item.badge ? (
                           <span
                             className={`text-xs font-mono tabular-nums font-bold shrink-0 px-2 py-1 rounded-lg border ${
                               isActive
@@ -341,26 +334,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       )}
                     </>
                   );
-
-                  if (item.externalUrl) {
-                    return (
-                      <a
-                        key={item.id}
-                        href={item.externalUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => {
-                          onCloseMobile();
-                        }}
-                        title={collapsed ? `${item.label} — ${item.description}` : undefined}
-                        className={`w-full group flex items-center justify-between gap-3 rounded-2xl cursor-pointer text-left relative transition-all duration-300 ${
-                          collapsed ? 'p-3 justify-center' : 'px-4 py-3'
-                        } text-zinc-300 hover:text-white hover:bg-theme-accent/12 border border-transparent hover:border-theme-accent/30 hover:scale-[1.015]`}
-                      >
-                        {itemContent}
-                      </a>
-                    );
-                  }
 
                   return (
                     <button

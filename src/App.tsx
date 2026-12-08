@@ -13,6 +13,7 @@ import { PricingCalculatorView } from './components/PricingCalculatorView';
 import { FilamentStockView } from './components/FilamentStockView';
 import { QrStorageView } from './components/QrStorageView';
 import { AccessCodeGate } from './components/AccessCodeGate';
+import { AiAssistantView } from './components/AiAssistantView';
 import { SlidingSegmentedControl } from './components/SlidingSegmentedControl';
 import { Operation, Status, SortField, SortOrder } from './types/operation';
 import {
@@ -40,8 +41,6 @@ import {
   QrCode,
   Clock,
   Layers,
-  Camera,
-  ExternalLink,
 } from 'lucide-react';
 
 const SECTION_STORAGE_KEY = 'formare3d_active_section';
@@ -55,7 +54,7 @@ const VALID_SECTIONS: ActiveSection[] = [
   'filamentos',
   'qr',
   'calculadora',
-  'camara',
+  'ia',
 ];
 
 function FormareApp() {
@@ -69,6 +68,7 @@ function FormareApp() {
     filters,
     setFilters,
     uniqueSellers,
+    lastSavedAt,
     lastModifiedId,
     saveNotification,
     clearNotification,
@@ -87,6 +87,71 @@ function FormareApp() {
     exportMonthlyPDF,
     importJSON,
   } = useOperations();
+
+  const aiContext = useMemo(() => {
+    const todas = Array.isArray(rawOperations) ? rawOperations : [];
+    const filamentoRe = /filamento|bobina|spool|pla\b|petg|asa\b|tpu|abs\b|nylon|esun|elegoo|prusament|polymaker/i;
+    const operacionesFilamento = todas.filter((op: any) =>
+      filamentoRe.test(`${op?.producto || ''} ${op?.comentarios || ''}`)
+    );
+
+    const bobinas = Array.isArray(filamentStock) ? filamentStock : [];
+    const totalInicial = bobinas.reduce(
+      (sum: number, s: any) => sum + (Number(s?.gramosIniciales) || 0), 0
+    );
+    const totalRestante = bobinas.reduce(
+      (sum: number, s: any) => sum + (Number(s?.gramosRestantes) || 0), 0
+    );
+    const totalConsumido = bobinas.reduce(
+      (sum: number, s: any) => sum + (Number(s?.gramosConsumidos) || 0), 0
+    );
+    const valorStock = bobinas.reduce(
+      (sum: number, s: any) =>
+        sum + ((Number(s?.gramosRestantes) || 0) / 1000) * (Number(s?.precioBobina) || 0),
+      0
+    );
+
+    return {
+      fechaHoy: new Date().toISOString().slice(0, 10),
+      ultimaGuarda: lastSavedAt,
+      filtrosActivos: filters,
+      operacionesVisibles: operations,
+      operacionesTodas: todas,
+      operacionesRelacionadasFilamento: operacionesFilamento,
+      catalogoProductos: productCatalog,
+      stockFilamentos: filamentStock,
+      resumenStockFilamentos: {
+        numeroBobinas: bobinas.length,
+        gramosIniciales: totalInicial,
+        gramosRestantes: totalRestante,
+        gramosConsumidos: totalConsumido,
+        valorAproximadoStockEUR: Number(valorStock.toFixed(2)),
+        detalle: bobinas.map((s: any) => ({
+          nombre: s?.nombre,
+          gramosIniciales: s?.gramosIniciales,
+          gramosConsumidos: s?.gramosConsumidos,
+          gramosRestantes: s?.gramosRestantes,
+          precioBobinaEUR: s?.precioBobina,
+          bobinasCompradas: s?.bobinasCompradas,
+          ajusteManualGramos: s?.ajusteManualGramos,
+          ultimaCompraFecha: s?.ultimaCompraFecha,
+        })),
+      },
+      resumenesMensuales: monthlySummaries,
+      estadisticas: stats,
+      vendedores: uniqueSellers,
+    };
+  }, [
+    operations,
+    rawOperations,
+    productCatalog,
+    filamentStock,
+    monthlySummaries,
+    stats,
+    uniqueSellers,
+    filters,
+    lastSavedAt,
+  ]);
 
   // Active Section persisted across reloads
   const [activeSection, setActiveSection] = useState<ActiveSection>(() => {
@@ -861,54 +926,9 @@ function FormareApp() {
             />
           )}
 
-          {/* 7. VER CÁMARA DE LA IMPRESORA (OctoEverywhere) */}
-          {activeSection === 'camara' && (
-            <div className="px-2.5 sm:px-6 lg:px-8 py-4 sm:py-6 max-w-4xl mx-auto space-y-6 animate-fade-in">
-              <div className="glass-card-pastel liquid-shimmer rounded-3xl p-5 sm:p-8 relative overflow-hidden">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-                  <div className="space-y-2.5 min-w-0">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full glass-pill border-theme-accent/35 text-theme-light text-xs font-semibold">
-                      <span className="w-2 h-2 rounded-full bg-theme-accent animate-liquid-dot" />
-                      <span>Transmisión en Directo</span>
-                    </div>
-                    <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-3">
-                      <Camera className="w-7 h-7 text-theme-accent animate-liquid-float-slow shrink-0" />
-                      <span>Cámara de la Impresora 3D</span>
-                    </h2>
-                    <p className="text-sm text-zinc-300 max-w-xl leading-relaxed">
-                      Accede en directo a la cámara de la impresora y al gestor de red OctoEverywhere para supervisar tus impresiones y estado del taller en tiempo real.
-                    </p>
-                  </div>
-
-                  <a
-                    href="https://formare3d.octoeverywhere.com/network-device-manager/network/control"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl liquid-btn-primary font-bold text-sm cursor-pointer shrink-0"
-                  >
-                    <Camera className="w-5 h-5" />
-                    <span>Ver Cámara en OctoEverywhere</span>
-                    <ExternalLink className="w-4 h-4 opacity-75" />
-                  </a>
-                </div>
-
-                <div className="mt-6 pt-6 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-zinc-400">
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
-                    <span className="text-zinc-500 font-medium shrink-0">Enlace directo:</span>
-                    <a
-                      href="https://formare3d.octoeverywhere.com/network-device-manager/network/control"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-2.5 py-1.5 rounded-xl liquid-btn-glass text-theme-light hover:text-theme-frost font-mono text-[11px] flex items-center gap-1.5 break-all max-w-full"
-                    >
-                      <span className="break-all">https://formare3d.octoeverywhere.com/network-device-manager/network/control</span>
-                      <ExternalLink className="w-3 h-3 shrink-0" />
-                    </a>
-                  </div>
-                  <span className="text-zinc-400 font-medium shrink-0">OctoEverywhere Network Control</span>
-                </div>
-              </div>
-            </div>
+          {/* 7. ASISTENTE IA CON CONTEXTO COMPLETO */}
+          {activeSection === 'ia' && (
+            <AiAssistantView context={aiContext} />
           )}
         </main>
       </div>
