@@ -22,6 +22,7 @@ import {
   calculateSandraCommission,
 } from './utils/calculations';
 import { isDeviceAuthorized } from './utils/deviceAuth';
+import { buildAiContext } from './utils/aiContext';
 import {
   ThemeId,
   VisualStyleId,
@@ -88,70 +89,25 @@ function FormareApp() {
     importJSON,
   } = useOperations();
 
-  const aiContext = useMemo(() => {
-    const todas = Array.isArray(rawOperations) ? rawOperations : [];
-    const filamentoRe = /filamento|bobina|spool|pla\b|petg|asa\b|tpu|abs\b|nylon|esun|elegoo|prusament|polymaker/i;
-    const operacionesFilamento = todas.filter((op: any) =>
-      filamentoRe.test(`${op?.producto || ''} ${op?.comentarios || ''}`)
-    );
-
-    const bobinas = Array.isArray(filamentStock) ? filamentStock : [];
-    const totalInicial = bobinas.reduce(
-      (sum: number, s: any) => sum + (Number(s?.gramosIniciales) || 0), 0
-    );
-    const totalRestante = bobinas.reduce(
-      (sum: number, s: any) => sum + (Number(s?.gramosRestantes) || 0), 0
-    );
-    const totalConsumido = bobinas.reduce(
-      (sum: number, s: any) => sum + (Number(s?.gramosConsumidos) || 0), 0
-    );
-    const valorStock = bobinas.reduce(
-      (sum: number, s: any) =>
-        sum + ((Number(s?.gramosRestantes) || 0) / 1000) * (Number(s?.precioBobina) || 0),
-      0
-    );
-
-    return {
-      fechaHoy: new Date().toISOString().slice(0, 10),
-      ultimaGuarda: lastSavedAt,
-      filtrosActivos: filters,
-      operacionesVisibles: operations,
-      operacionesTodas: todas,
-      operacionesRelacionadasFilamento: operacionesFilamento,
-      catalogoProductos: productCatalog,
-      stockFilamentos: filamentStock,
-      resumenStockFilamentos: {
-        numeroBobinas: bobinas.length,
-        gramosIniciales: totalInicial,
-        gramosRestantes: totalRestante,
-        gramosConsumidos: totalConsumido,
-        valorAproximadoStockEUR: Number(valorStock.toFixed(2)),
-        detalle: bobinas.map((s: any) => ({
-          nombre: s?.nombre,
-          gramosIniciales: s?.gramosIniciales,
-          gramosConsumidos: s?.gramosConsumidos,
-          gramosRestantes: s?.gramosRestantes,
-          precioBobinaEUR: s?.precioBobina,
-          bobinasCompradas: s?.bobinasCompradas,
-          ajusteManualGramos: s?.ajusteManualGramos,
-          ultimaCompraFecha: s?.ultimaCompraFecha,
-        })),
-      },
-      resumenesMensuales: monthlySummaries,
-      estadisticas: stats,
-      vendedores: uniqueSellers,
-    };
-  }, [
-    operations,
-    rawOperations,
-    productCatalog,
-    filamentStock,
-    monthlySummaries,
-    stats,
-    uniqueSellers,
-    filters,
-    lastSavedAt,
-  ]);
+  const aiContext = useMemo(
+    () =>
+      buildAiContext({
+        rawOperations,
+        filamentStock,
+        productCatalog,
+        filters,
+        uniqueSellers,
+        lastSavedAt,
+      }),
+    [
+      rawOperations,
+      filamentStock,
+      productCatalog,
+      filters,
+      uniqueSellers,
+      lastSavedAt,
+    ]
+  );
 
   // Active Section persisted across reloads
   const [activeSection, setActiveSection] = useState<ActiveSection>(() => {
