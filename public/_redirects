@@ -1,15 +1,3 @@
-[
-  {
-    "from": "/api/ai/chat",
-    "to": "/.netlify/functions/chat"
-  },
-  {
-    "from": "/api/ai/voice-operation",
-    "to": "/.netlify/functions/voice-operation"
-  },
-  {
-    "from": "/*",
-    "to": "/index.html",
-    "status": 200
-  }
-]
+/api/ai/chat    /.netlify/functions/chat    200
+/api/ai/voice-operation    /.netlify/functions/voice-operation    200
+/*    /index.html    200
