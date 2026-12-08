@@ -2,7 +2,7 @@ const GATEWAY_URL = 'https://api.kilo.ai/api/gateway/chat/completions';
 const MODEL = 'reflection/beam-contributor';
 const MAX_CONTEXT_CHARS = 120000;
 const MAX_REPLY_TOKENS = 2600;
-const ATTEMPT_TIMEOUTS_MS = [12000, 20000, 20000];
+const ATTEMPT_TIMEOUTS_MS = [20000, 18000, 16000];
 
 const SYSTEM_PROMPT = `Eres el Asistente IA oficial de Formare 3D, una empresa de impresión 3D gestionada con la aplicación "Formare 3D — Control de Producción y Ventas".
 
