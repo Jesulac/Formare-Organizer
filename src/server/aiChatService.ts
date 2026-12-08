@@ -1,6 +1,9 @@
 const GATEWAY_URL = 'https://api.kilo.ai/api/gateway/chat/completions';
 const MODEL = 'reflection/beam-contributor';
-const MAX_CONTEXT_CHARS = 180000;
+const MAX_CONTEXT_CHARS = 120000;
+const MAX_REPLY_TOKENS = 2600;
+const ATTEMPT_TIMEOUT_MS = 16000;
+const MAX_ATTEMPTS = 3;
 
 const SYSTEM_PROMPT = `Eres el Asistente IA oficial de Formare 3D, una empresa de impresión 3D gestionada con la aplicación "Formare 3D — Control de Producción y Ventas".
 
@@ -94,24 +97,52 @@ export function serializeContextForPrompt(context: unknown): string {
       ? (context as Record<string, unknown>)
       : {};
 
+  const syncOperationCounts = (target: Record<string, unknown>) => {
+    const list = Array.isArray(target.operaciones) ? target.operaciones : null;
+    if (!list) return;
+    target.operacionesEnviadas = list.length;
+    const total = Number(target.totalOperaciones);
+    if (Number.isFinite(total) && total >= list.length) {
+      target.operacionesOmitidas = total - list.length;
+    }
+  };
+
   let json = JSON.stringify(base);
   if (json.length <= MAX_CONTEXT_CHARS) return json;
 
   const trimmed: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(base)) {
     trimmed[key] = Array.isArray(value)
-      ? value.slice(0, 80).map(stripHeavyFields)
+      ? value.map(stripHeavyFields)
       : stripHeavyFields(value);
   }
 
   json = JSON.stringify(trimmed);
   if (json.length <= MAX_CONTEXT_CHARS) return json;
 
-  // Last resort: keep the aggregates, drop the raw lists.
-  for (const [key, value] of Object.entries(trimmed)) {
-    if (Array.isArray(value)) trimmed[key] = [];
+  // Progressive trimming: the aggregates, monthly summaries and filament stock
+  // stay intact; only the raw operation lists shrink, never disappear.
+  const steps: Array<[string, number]> = [
+    ['operacionesRelacionadasFilamento', 0],
+    ['catalogoProductos', 60],
+    ['operaciones', 80],
+    ['catalogoProductos', 40],
+    ['resumenesMensuales', 24],
+    ['operaciones', 50],
+    ['operaciones', 30],
+    ['catalogoProductos', 0],
+    ['operaciones', 20],
+  ];
+
+  for (const [key, limit] of steps) {
+    if (!Array.isArray(trimmed[key])) continue;
+    trimmed[key] = (trimmed[key] as unknown[]).slice(0, Math.max(0, limit));
+    syncOperationCounts(trimmed);
+    json = JSON.stringify(trimmed);
+    if (json.length <= MAX_CONTEXT_CHARS) return json;
   }
-  return JSON.stringify(trimmed);
+
+  return json;
 }
 
 export async function processAiChatRequest(payload: {
@@ -127,8 +158,8 @@ export async function processAiChatRequest(payload: {
             typeof m.content === 'string' &&
             m.content.trim().length > 0
         )
-        .slice(-30)
-        .map((m) => ({ role: m.role, content: m.content.slice(0, 8000) }))
+        .slice(-16)
+        .map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }))
     : [];
 
   if (messages.length === 0) {
@@ -144,43 +175,130 @@ export async function processAiChatRequest(payload: {
     headers['Authorization'] = `Bearer ${process.env.KILO_API_KEY}`;
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 55000);
-
-  try {
-    const response = await fetch(GATEWAY_URL, {
-      method: 'POST',
-      headers,
-      signal: controller.signal,
-      body: JSON.stringify({
-        model: MODEL,
-        temperature: 0.2,
-        top_p: 0.9,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT + contextJson },
-          ...messages,
-        ],
-      }),
+  const buildBody = (attempt: number) =>
+    JSON.stringify({
+      model: MODEL,
+      temperature: 0.2,
+      top_p: 0.9,
+      max_tokens: MAX_REPLY_TOKENS + attempt * 400,
+      reasoning_effort: 'low',
+      messages: [
+        {
+          role: 'system',
+          content:
+            attempt === 0
+              ? SYSTEM_PROMPT + contextJson
+              : SYSTEM_PROMPT +
+                contextJson +
+                '\n\nIMPORTANTE: responde ahora con la respuesta final directamente, sin razonamiento interno y sin dejar la respuesta vacía.',
+        },
+        ...messages,
+      ],
     });
 
-    if (!response.ok) {
-      const detail = await response.text().catch(() => '');
-      throw new Error(
-        `El gateway de IA devolvió ${response.status}. ${detail.slice(0, 300)}`.trim()
+  const controller = new AbortController();
+  const timer = setTimeout(
+    () => controller.abort(),
+    ATTEMPT_TIMEOUT_MS * MAX_ATTEMPTS
+  );
+
+  try {
+    let lastError: Error | null = null;
+    let reasoningOnly = '';
+    let timedOut = false;
+
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+      if (controller.signal.aborted) break;
+
+      const attemptController = new AbortController();
+      const attemptTimer = setTimeout(
+        () => attemptController.abort(),
+        ATTEMPT_TIMEOUT_MS
+      );
+      const onOuterAbort = () => attemptController.abort();
+      controller.signal.addEventListener('abort', onOuterAbort);
+
+      try {
+        const response = await fetch(GATEWAY_URL, {
+          method: 'POST',
+          headers,
+          signal: attemptController.signal,
+          body: buildBody(attempt),
+        });
+
+        if (!response.ok) {
+          const detail = await response.text().catch(() => '');
+          const retryable = response.status === 429 || response.status >= 500;
+          const error = new Error(
+            `El gateway de IA devolvió ${response.status}. ${detail.slice(0, 300)}`.trim()
+          );
+          if (retryable && attempt < MAX_ATTEMPTS - 1) {
+            lastError = error;
+            continue;
+          }
+          throw error;
+        }
+
+        const json: any = await response.json();
+        const choice = json?.choices?.[0];
+        const content =
+          typeof choice?.message?.content === 'string'
+            ? choice.message.content.trim()
+            : '';
+        const legacyText =
+          typeof choice?.text === 'string' ? choice.text.trim() : '';
+        const reasoning =
+          typeof choice?.message?.reasoning === 'string'
+            ? choice.message.reasoning.trim()
+            : typeof choice?.message?.reasoning_content === 'string'
+              ? choice.message.reasoning_content.trim()
+              : '';
+
+        const reply = content || legacyText;
+        if (reply) return { reply, model: MODEL };
+
+        // Some runs of this reasoning model consume every token thinking and
+        // leave the final message empty. Retry before giving up, and keep the
+        // reasoning text as a last-resort answer instead of an error.
+        if (reasoning) reasoningOnly = reasoning;
+        lastError = new Error(
+          'La IA no devolvió ninguna respuesta. Inténtalo de nuevo.'
+        );
+      } catch (err: any) {
+        if (err?.name === 'AbortError') {
+          timedOut = true;
+          lastError = new Error(
+            'La IA está tardando demasiado en responder. Vuelve a intentarlo en unos segundos.'
+          );
+          // A stalled gateway run is worth retrying: the next attempt usually
+          // answers in a few seconds.
+          continue;
+        }
+        if (err instanceof TypeError && attempt < MAX_ATTEMPTS - 1) {
+          lastError = err as Error;
+          continue;
+        }
+        throw err;
+      } finally {
+        clearTimeout(attemptTimer);
+        controller.signal.removeEventListener('abort', onOuterAbort);
+      }
+    }
+
+    if (reasoningOnly) {
+      return { reply: reasoningOnly, model: MODEL };
+    }
+
+    if (timedOut) {
+      throw (
+        lastError ||
+        new Error(
+          'La IA está tardando demasiado en responder. Vuelve a intentarlo en unos segundos.'
+        )
       );
     }
 
-    const json: any = await response.json();
-    const reply =
-      json?.choices?.[0]?.message?.content ||
-      json?.choices?.[0]?.text ||
-      '';
-
-    if (!String(reply).trim()) {
-      throw new Error('La IA no devolvió ninguna respuesta. Inténtalo de nuevo.');
-    }
-
-    return { reply: String(reply).trim(), model: MODEL };
+    throw lastError || new Error('No se pudo contactar con el servicio de IA.');
   } finally {
     clearTimeout(timer);
   }

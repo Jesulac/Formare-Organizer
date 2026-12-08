@@ -10,9 +10,9 @@ import type {
   ProductCatalogItem,
 } from '../types/operation';
 
-const MAX_OPERATIONS = 400;
-const MAX_FILAMENT_OPERATIONS = 80;
-const MAX_CATALOG_ITEMS = 150;
+const MAX_OPERATIONS = 60;
+const MAX_FILAMENT_OPERATIONS = 30;
+const MAX_CATALOG_ITEMS = 80;
 
 const MONTH_NAMES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -67,7 +67,7 @@ function compactOperation(op: Operation): CompactOperation {
     lugarVenta: cleanText(op.lugarVenta, 30) || 'Otro',
     material: cleanText(op.material, 70) || undefined,
     fechaLimite: cleanText(op.fechaLimite, 10) || undefined,
-    comentarios: cleanText(op.comentarios, 140) || undefined,
+    comentarios: cleanText(op.comentarios, 90) || undefined,
   };
   return compact;
 }

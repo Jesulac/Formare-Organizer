@@ -19,6 +19,8 @@ const QUICK_PROMPTS = [
   'Análisis de beneficios',
 ];
 
+const CLIENT_TIMEOUT_MS = 55000;
+
 const INITIAL_MESSAGE: ChatMessage = {
   role: 'assistant',
   content:
@@ -47,23 +49,97 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ context }) => 
     ];
     setMessages(nextMessages);
     setInput('');
+    void requestReply(nextMessages);
+  };
+
+  const retry = () => {
+    if (loading) return;
+    const last = messages[messages.length - 1];
+    if (!last || last.role !== 'user') return;
+    void requestReply(messages);
+  };
+
+  const requestReply = async (conversation: ChatMessage[]) => {
     setError(null);
     setLoading(true);
 
-    try {
-      const response = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: nextMessages, context }),
-      });
-      const data: any = await response.json().catch(() => ({}));
-      if (!response.ok || data?.error) {
-        throw new Error(data?.error || `Error ${response.status}`);
+    const attempt = async (): Promise<string> => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
+
+      try {
+        const response = await fetch('/api/ai/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          cache: 'no-store',
+          signal: controller.signal,
+          body: JSON.stringify({ messages: conversation, context }),
+        });
+
+        const raw = await response.text();
+        let data: any = {};
+        try {
+          data = raw ? JSON.parse(raw) : {};
+        } catch {
+          data = {};
+        }
+
+        if (!response.ok || data?.error) {
+          const err: any = new Error(
+            data?.error ||
+              (response.status === 504
+                ? 'El asistente ha tardado demasiado. Vuelve a intentarlo.'
+                : `Error ${response.status} al hablar con el asistente. Inténtalo de nuevo.`)
+          );
+          err.status = response.status;
+          err.retryable =
+            response.status >= 500 ||
+            response.status === 429 ||
+            response.status === 408;
+          throw err;
+        }
+
+        const reply = String(data?.reply || '').trim();
+        if (!reply) {
+          const empty: any = new Error('La IA devolvió una respuesta vacía.');
+          empty.retryable = true;
+          throw empty;
+        }
+        return reply;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') {
+          const timeout: any = new Error(
+            'El asistente ha tardado demasiado en responder. Vuelve a intentarlo.'
+          );
+          timeout.retryable = true;
+          throw timeout;
+        }
+        if (err instanceof TypeError && !(err as any)?.status) {
+          const network: any = new Error(
+            typeof navigator !== 'undefined' && navigator.onLine === false
+              ? 'No hay conexión a internet en este dispositivo.'
+              : 'No se pudo contactar con el asistente. Revisa tu conexión e inténtalo de nuevo.'
+          );
+          network.retryable = true;
+          throw network;
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
       }
-      const reply = String(data?.reply || '').trim();
-      if (!reply) throw new Error('La IA devolvió una respuesta vacía.');
-      setMessages([...nextMessages, { role: 'assistant', content: reply }]);
+    };
+
+    try {
+      let reply: string;
+      try {
+        reply = await attempt();
+      } catch (firstErr: any) {
+        if (!firstErr?.retryable) throw firstErr;
+        reply = await attempt();
+      }
+      setMessages([...conversation, { role: 'assistant', content: reply }]);
     } catch (err: any) {
+      console.error('AI chat error:', err);
       setError(
         err?.message || 'No se pudo conectar con el asistente. Inténtalo de nuevo.'
       );
@@ -143,9 +219,20 @@ export const AiAssistantView: React.FC<AiAssistantViewProps> = ({ context }) => 
           )}
 
           {error && (
-            <div className="flex items-start gap-2 rounded-2xl ring-1 ring-rose-400/25 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+            <div className="flex items-start gap-3 rounded-2xl ring-1 ring-rose-400/25 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
+              <div className="flex-1 min-w-0 space-y-2">
+                <span className="block">{error}</span>
+                <button
+                  type="button"
+                  onClick={retry}
+                  disabled={loading}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-rose-100 bg-rose-500/15 ring-1 ring-rose-400/30 hover:bg-rose-500/25 transition-colors cursor-pointer disabled:opacity-40"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Reintentar
+                </button>
+              </div>
             </div>
           )}
         </div>

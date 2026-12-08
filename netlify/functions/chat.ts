@@ -18,15 +18,22 @@ export const handler = async (event: any) => {
     };
   }
 
+  const startedAt = Date.now();
+  let messageCount = 0;
+
   try {
     const rawBody = event.isBase64Encoded
       ? Buffer.from(event.body || '', 'base64').toString('utf8')
       : event.body || '{}';
     const body = JSON.parse(rawBody);
+    messageCount = Array.isArray(body?.messages) ? body.messages.length : 0;
+
     const result = await processAiChatRequest({
       messages: body?.messages,
       context: body?.context,
     });
+
+    console.log(`[ai-chat] ok ${Date.now() - startedAt}ms messages=${messageCount}`);
 
     return {
       statusCode: 200,
@@ -34,14 +41,16 @@ export const handler = async (event: any) => {
       body: JSON.stringify({ ok: true, ...result }),
     };
   } catch (err: any) {
+    const message =
+      err?.message || 'No se pudo hablar con el asistente de IA. Inténtalo de nuevo.';
+    console.error(
+      `[ai-chat] error ${Date.now() - startedAt}ms messages=${messageCount}: ${message}`
+    );
+
     return {
       statusCode: 500,
       headers: JSON_HEADERS,
-      body: JSON.stringify({
-        error:
-          err?.message ||
-          'No se pudo hablar con el asistente de IA. Inténtalo de nuevo.',
-      }),
+      body: JSON.stringify({ error: message }),
     };
   }
 };
