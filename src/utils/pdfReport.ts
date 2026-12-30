@@ -99,15 +99,13 @@ export function generateMonthlySalesPdf(
       )
       .toFixed(2)
   );
-  const beneficioVentas = Number(
-    (ingresosBrutos - costesVentas - comisionesSandraMes).toFixed(2)
-  );
   const gastosCompras = Number(
     (
       purchaseOps.reduce((acc, op) => acc + Math.abs(op.costes || 0), 0) +
       comisionesSandraMes
     ).toFixed(2)
   );
+  const beneficioVentas = Number((ingresosBrutos - gastosCompras).toFixed(2));
   const balanceNetoTotal = beneficioVentas;
   const gramosConsumidos = Number(
     salesOps
@@ -192,7 +190,7 @@ export function generateMonthlySalesPdf(
   doc.roundedRect(pageWidth - margin - 52, 9, 52, 18, 3, 3, 'F');
   doc.setFontSize(7.5);
   doc.setTextColor(160, 160, 170);
-  doc.text('BENEFICIO EN VENTAS', pageWidth - margin - 26, 14.5, {
+  doc.text('BENEFICIO NETO', pageWidth - margin - 26, 14.5, {
     align: 'center',
   });
   doc.setFont('helvetica', 'bold');
@@ -242,8 +240,8 @@ export function generateMonthlySalesPdf(
       value: `${balanceNetoTotal >= 0 ? '+' : ''}${formatEuro(balanceNetoTotal)}`,
       sub:
         ingresosBrutos > 0
-          ? `Ventas - Producción (${Math.round((balanceNetoTotal / ingresosBrutos) * 100)}%)`
-          : 'Ventas - Gastos producción',
+          ? `Ventas - G. General (${Math.round((balanceNetoTotal / ingresosBrutos) * 100)}%)`
+          : 'Ventas - Gastos en general',
       color:
         balanceNetoTotal >= 0
           ? ([5, 150, 105] as [number, number, number])

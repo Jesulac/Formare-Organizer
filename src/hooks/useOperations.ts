@@ -1465,9 +1465,9 @@ export function useOperations() {
           (summary.dineroGastadoCompras + Math.abs(op.costes || 0)).toFixed(2)
         );
       }
-      // Beneficio neto del mes: Bruto - Gastos de producción (costesVentas) - B. Sandra (beneficioSandra)
+      // Beneficio neto del mes: Bruto - Gastos en general (dineroGastadoCompras ya incluye compras, inversiones y B. Sandra)
       summary.dineroNeto = Number(
-        (summary.dineroBruto - summary.costesVentas - summary.beneficioSandra).toFixed(2)
+        (summary.dineroBruto - summary.dineroGastadoCompras).toFixed(2)
       );
     });
 
@@ -1479,7 +1479,6 @@ export function useOperations() {
     let totalIngresos = 0;
     let gastosProduccion = 0;
     let gastosGenerales = 0;
-    let totalBeneficioSandra = 0;
     let pendienteCobro = 0;
 
     filteredOperations.forEach((op) => {
@@ -1491,13 +1490,12 @@ export function useOperations() {
           totalIngresos += op.precio;
         }
         gastosProduccion += costTotal;
-        // Si el vendedor es "Sandra" o "Jorge, Sandra", se suma precio * 0.15 a Gastos en General y se resta del Beneficio Neto
+        // Si el vendedor es "Sandra" o "Jorge, Sandra", se suma precio * 0.15 a Gastos en General
         const bSandra = calculateSandraCommission(
           op.precio,
           op.vendedor,
           op.tipo
         );
-        totalBeneficioSandra += bSandra;
         gastosGenerales += bSandra;
       } else if (op.tipo === 'compra' || op.tipo === 'inversion') {
         gastosGenerales += costTotal;
@@ -1517,10 +1515,8 @@ export function useOperations() {
       }
     });
 
-    // El beneficio neto resta los gastos de producción y el beneficio de Sandra (Ventas - Gastos de Producción - B. Sandra)
-    const totalBeneficio = Number(
-      (totalIngresos - gastosProduccion - totalBeneficioSandra).toFixed(2)
-    );
+    // El beneficio neto resta los gastos en general (que ya incluyen compras, inversiones y B. Sandra) sin duplicar la comisión
+    const totalBeneficio = Number((totalIngresos - gastosGenerales).toFixed(2));
 
     return {
       totalIngresos,
