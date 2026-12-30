@@ -105,7 +105,9 @@ export function generateMonthlySalesPdf(
       comisionesSandraMes
     ).toFixed(2)
   );
-  const beneficioVentas = Number((ingresosBrutos - gastosCompras).toFixed(2));
+  const beneficioVentas = Number(
+    (ingresosBrutos - gastosCompras - comisionesSandraMes).toFixed(2)
+  );
   const balanceNetoTotal = beneficioVentas;
   const gramosConsumidos = Number(
     salesOps
@@ -240,8 +242,8 @@ export function generateMonthlySalesPdf(
       value: `${balanceNetoTotal >= 0 ? '+' : ''}${formatEuro(balanceNetoTotal)}`,
       sub:
         ingresosBrutos > 0
-          ? `Ventas - G. General (${Math.round((balanceNetoTotal / ingresosBrutos) * 100)}%)`
-          : 'Ventas - Gastos en general',
+          ? `V - G.Gen - Sandra (${Math.round((balanceNetoTotal / ingresosBrutos) * 100)}%)`
+          : 'Ventas - G. General - B. Sandra',
       color:
         balanceNetoTotal >= 0
           ? ([5, 150, 105] as [number, number, number])

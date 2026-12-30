@@ -129,10 +129,11 @@ function buildMonthlySummaries(operations: Operation[]) {
       current.comprasEUR = Number((current.comprasEUR + costes).toFixed(2));
     }
 
+    const gastosGeneralesMes = current.comprasEUR + current.comisionSandraEUR;
     current.beneficioNetoEUR = Number(
       (
         current.ingresosVentasEUR -
-        current.costesFilamentoVentasEUR -
+        gastosGeneralesMes -
         current.comisionSandraEUR
       ).toFixed(2)
     );
@@ -273,7 +274,11 @@ export function buildAiContext({
     inversionesEUR: Number(inversionesEUR.toFixed(2)),
     comisionSandraEUR: Number(comisionSandra.toFixed(2)),
     beneficioNetoEUR: Number(
-      (ingresosVentas - costesFilamentoVentas - comisionSandra).toFixed(2)
+      (
+        ingresosVentas -
+        (comprasEUR + inversionesEUR + comisionSandra) -
+        comisionSandra
+      ).toFixed(2)
     ),
     pendienteCobroEUR: Number(pendienteCobro.toFixed(2)),
     pendienteCobroPorEstado,

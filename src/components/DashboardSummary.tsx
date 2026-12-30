@@ -79,7 +79,7 @@ export const DashboardSummary: React.FC<DashboardSummaryProps> = ({ stats }) => 
               </span>
             </div>
             <span className="text-[10px] text-theme-accent/80 mt-0.5 truncate">
-              Ventas - Gastos en General
+              Ventas - G. General - B. Sandra
             </span>
           </div>
 
